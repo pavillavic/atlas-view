@@ -148,11 +148,46 @@ function kinLabel(id){if(kinMemo.has(id))return kinMemo.get(id);let label;
 }
 function roleFor(anchor,id){return kinLabel(id)}
 function desiredLayout(id,anchor,expand,seed){let out=new Map(seed||[]);out.set(id,{...anchor,role:'Seleccionado'});if(!expand)return out;let p=people[id];function free(x,y){return ![...out.values()].some(q=>Math.abs(x-q.x)<CW+10&&Math.abs(y-q.y)<CH+10)}function place(q,x,y,role,dir){if(!people[q]||out.has(q))return;for(let k=0;k<650;k++){let nx=x+(dir||1)*k*DX;if(free(nx,y)){out.set(q,{x:nx,y,role});return}}}let parents=unique(p.parents);parents.forEach((q,i)=>{let off=(i-(parents.length-1)/2)*DX;place(q,anchor.x+off,anchor.y-DY,'Progenitor',off<0?-1:1)});unique(p.siblings).forEach((q,i)=>{let sign=i%2===0?-1:1;place(q,anchor.x+sign*(Math.floor(i/2)+1)*DX,anchor.y,'Hermano/a',sign)});unique(p.partners).forEach((q,i)=>{let sign=i%2===0?1:-1;place(q,anchor.x+sign*(Math.floor(i/2)+1)*DX,anchor.y,partnerLabel(id,q),sign)});let children=unique(p.children);children.forEach((q,i)=>{let off=(i-(children.length-1)/2)*DX;place(q,anchor.x+off,anchor.y+DY,'Hijo/a',off<0?-1:1)});return out}
+function organizeDirectBranches(want,id,anchor){
+ if(!want.has(viewerId))return want;
+ const visited=new Set(),layout=new Map();let cursor=0;
+ // Keep each ancestral subtree together; separate different parental families before placing side relatives.
+ function walk(q,depth){
+  if(visited.has(q)||!want.has(q)||!directLine(q))return null;
+  visited.add(q);const roots=[];
+  for(const parent of unique(people[q].parents)){const x=walk(parent,depth+1);if(x!==null)roots.push(x)}
+  let x;if(roots.length)x=(roots[0]+roots[roots.length-1])/2;else{x=cursor;cursor+=DX}
+  layout.set(q,{x,y:-depth*DY});return x;
+ }
+ walk(viewerId,0);if(layout.size<3)return want;
+ const pivot=layout.has(id)?id:viewerId,base=layout.get(pivot),target=layout.has(id)?anchor:want.get(viewerId);
+ let shiftX=target.x-base.x,shiftY=target.y-base.y;
+ function collides(a,b){return Math.abs(a.x-b.x)<CW+10&&Math.abs(a.y-b.y)<CH+10}
+ if(!layout.has(id)){
+  const overlaps=dx=>[...layout.values()].some(a=>collides({x:a.x+shiftX+dx,y:a.y+shiftY},anchor));
+  if(overlaps(0)){for(let i=1;i<650;i++){let dx=i*DX;if(!overlaps(dx)){shiftX+=dx;break}if(!overlaps(-dx)){shiftX-=dx;break}}}
+ }
+ let out=new Map();for(const [q,a]of layout)out.set(q,{...want.get(q),x:a.x+shiftX,y:a.y+shiftY});
+ if(!out.has(id))out.set(id,{...anchor,role:'Seleccionado'});
+ function free(a){return ![...out.values()].some(b=>collides(a,b))}
+ for(const [q,a]of want){
+  if(out.has(q))continue;let at={...a},best=null,near=Infinity;
+  for(const v of layout.keys()){
+   let p=people[v],old=want.get(v);
+   if(![...p.parents,...p.children,...p.siblings,...p.partners].includes(q))continue;
+   let d=(a.x-old.x)**2+(a.y-old.y)**2;if(d<near){near=d;best=v}
+  }
+  if(best){let previous=want.get(best),next=out.get(best);at.x+=next.x-previous.x;at.y+=next.y-previous.y}
+  if(!free(at)){let done=false;for(let i=1;i<650&&!done;i++){for(const side of [1,-1]){const c={...at,x:at.x+side*i*DX};if(free(c)){at=c;done=true;break}}}}
+  out.set(q,at)
+ }
+ return out
+}
 function newCard(id,at,from){let p=people[id],c=E('article','spatial-node');c.dataset.person=id;if(directAncestors.has(id))c.classList.add('direct-ancestor');if(id===viewerId)c.classList.add('viewer-person');c.style.left=at.x+'px';c.style.top=at.y+'px';c.style.setProperty('--node-status',D.colors[p.status]||'#98958f');c.setAttribute('aria-label',p.name);let open=E('button','node-open');open.type='button';open.dataset.person=id;open.setAttribute('aria-label','Expandir o contraer familia de '+p.name);open.title=p.name;open.setAttribute('aria-expanded','false');open.append(E('span','node-name',p.name),E('span','node-years',p.years||'Fechas no registradas'),E('span','node-relation',kinLabel(id)));if(p.name.length>35)c.classList.add('long-name');if(p.name.length>44)c.classList.add('very-long-name');open.onclick=()=>{if(Date.now()>=suppressTapUntil)explorePerson(id)};let bottom=E('div','node-bottom');bottom.append(E('span','node-kind',directAncestors.has(id)?'◆ Directa':''));if(p.drive){let dr=link('Drive',p.drive);dr.className='node-detail node-drive';dr.setAttribute('aria-label','Documentos Drive de '+p.name);bottom.append(dr)}let detail=E('button','node-detail','Ficha');detail.type='button';detail.setAttribute('aria-label','Ver ficha de '+p.name);detail.onclick=()=>openPerson(id,false);bottom.append(detail);c.append(open,bottom);if(from&&!(id===spatialSelected)){c.style.setProperty('--from-x',(from.x-at.x)+'px');c.style.setProperty('--from-y',(from.y-at.y)+'px');c.classList.add('entering');c.addEventListener('animationend',()=>c.classList.remove('entering'),{once:true})}spatialNodes.append(c);cardEls.set(id,c);return c}
 function motionCard(c,old,at){c.classList.remove('entering');c.classList.remove('relocating');c.style.left=at.x+'px';c.style.top=at.y+'px';if(old&&(old.x!==at.x||old.y!==at.y)){c.style.setProperty('--from-x',(old.x-at.x)+'px');c.style.setProperty('--from-y',(old.y-at.y)+'px');void c.offsetWidth;c.classList.add('relocating');c.addEventListener('animationend',()=>c.classList.remove('relocating'),{once:true})}}
 function removeCard(id,c,from,to){cardEls.delete(id);c.classList.remove('entering');c.classList.remove('relocating');c.classList.add('exiting');c.style.setProperty('--to-x',(to.x-from.x)+'px');c.style.setProperty('--to-y',(to.y-from.y)+'px');let done=()=>c.remove();c.addEventListener('animationend',done,{once:true});setTimeout(done,430)}
 function edgeKey(a,b,type){return type==='parent'?'p|'+a+'|'+b:type+'|'+[a,b].sort().join('|')}
-function edgePath(a,b,type){let A=pos.get(a),B=pos.get(b);if(type==='parent'){let ax=A.x,ay=A.y+CH/2,bx=B.x,by=B.y-CH/2,m=(ay+by)/2;return `M ${ax} ${ay} C ${ax} ${m}, ${bx} ${m}, ${bx} ${by}`}let sign=B.x>A.x?1:-1,ax=A.x+sign*CW/2,bx=B.x-sign*CW/2,ay=A.y,by=B.y;return `M ${ax} ${ay} C ${(ax+bx)/2} ${ay}, ${(ax+bx)/2} ${by}, ${bx} ${by}`}
+function edgePath(a,b,type){let A=pos.get(a),B=pos.get(b);if(type==='parent'){let ax=A.x,ay=A.y+CH/2,bx=B.x,by=B.y-CH/2,m=(ay+by)/2;return `M ${ax} ${ay} C ${ax} ${m}, ${bx} ${m}, ${bx} ${by}`}let sign=B.x>A.x?1:-1,ax=A.x+sign*CW/2,bx=B.x-sign*CW/2,ay=A.y,by=B.y;if(type==='partner'&&Math.abs(A.y-B.y)<2&&[...pos].some(([q,P])=>q!==a&&q!==b&&Math.abs(P.y-A.y)<CH/2&&P.x>Math.min(A.x,B.x)&&P.x<Math.max(A.x,B.x))){let rail=ay+CH/2+12;return `M ${ax} ${ay} Q ${ax+sign*12} ${ay}, ${ax+sign*12} ${rail} H ${bx-sign*12} Q ${bx-sign*12} ${by}, ${bx} ${by}`}return `M ${ax} ${ay} C ${(ax+bx)/2} ${ay}, ${(ax+bx)/2} ${by}, ${bx} ${by}`}
 function updateEdges(){let wanted=new Set();function add(a,b,type,st){if(!pos.has(a)||!pos.has(b)||a===b)return;let k=edgeKey(a,b,type);if(wanted.has(k))return;wanted.add(k);let d=edgePath(a,b,type);let edge=edgeEls.get(k);if(edge){edge.setAttribute('d',d);return}let cls='spatial-edge edge-new '+(type==='partner'?'partner':type==='sibling'?'sibling':st==='C'?'doc':st==='V'?'documented':'pending');let attrs={d,class:cls,'data-from':a,'data-to':b,'data-kind':type};if(type==='parent'&&(st==='C'||st==='V'))attrs.pathLength='1';edge=S('path',attrs);edge.addEventListener('animationend',()=>edge.classList.remove('edge-new'),{once:true});spatialEdges.append(edge);edgeEls.set(k,edge)}for(let [id] of pos){let p=people[id];for(let q of p.parents)add(q,id,'parent',D.edgeStatuses[q+'|'+id]);for(let q of p.partners)add(id,q,'partner');for(let q of p.siblings)if(pos.has(q)&&!p.parents.some(pa=>pos.has(pa)&&people[q].parents.includes(pa)))add(id,q,'sibling')}
 for(let [k,e] of [...edgeEls])if(!wanted.has(k)){edgeEls.delete(k);e.classList.add('edge-exit');let done=()=>e.remove();e.addEventListener('animationend',done,{once:true});setTimeout(done,310)}}
 function startSpatial(){if(spatialStarted)return;spatialStarted=true;spatialEdges.setAttribute('viewBox',`0 0 ${WORLD} ${WORLD}`);spatialEdges.setAttribute('width',String(WORLD));spatialEdges.setAttribute('height',String(WORLD));}
@@ -193,6 +228,7 @@ function applyBranch(id,expand,anchor,prune=true){
   want=desiredLayout(id,anchor,true,want);
   if(directLine(id)){const p=people[id];directOpen.set(id,new Set([id,...p.parents,...p.siblings,...p.partners,...p.children]))}
  }
+ want=organizeDirectBranches(want,id,anchor);
  for(let [q,c]of [...cardEls])if(!want.has(q))removeCard(q,c,old.get(q),oldAnchor);
  spatialSelected=id;activeExpanded=expand;pos=want;
  for(let [q,at]of want){let c=cardEls.get(q);if(c){if(q!==id)motionCard(c,old.get(q),at)}else newCard(q,at,anchor)}
