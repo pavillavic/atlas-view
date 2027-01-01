@@ -87,7 +87,7 @@ function S(tag,attrs={},txt){let e=document.createElementNS(ns,tag);for(const [k
 function E(tag,cls,text){let e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function link(label,url,primary=false){let a=E('a',primary?'primary':'',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
 function safeUrl(u){try{let v=new URL(u);return ['https:','http:'].includes(v.protocol)?v.href:null}catch{return null}}
-const explorer=$('explorer'),exploreInner=$('spatialShell'),graphArea=$('graphArea');let trail=[D.root];let focusId=D.root;const originalRoot=D.root;let viewerId=D.root;try{const saved=JSON.parse(localStorage.getItem('villavicencio-tree-public-viewer')||'null');if(saved){const matched=Object.keys(people).find(k=>people[k].profile===saved.profile&&people[k].name===saved.name)||Object.keys(people).find(k=>people[k].profile===saved.profile);if(matched)viewerId=matched}}catch{}const neutral={C:'#315b48',V:'#668c79',H:'#98958f'};for(let k of Object.keys(D.colors))D.colors[k]=neutral[k]||'#98958f';let exploreOption=E('option','','Árbol animado');exploreOption.value='explore';sel.append(exploreOption);for(const [k,v] of Object.entries(views)){let o=E('option','',v.label);o.value=k;sel.append(o)}
+const explorer=$('explorer'),exploreInner=$('spatialShell'),graphArea=$('graphArea');let trail=[D.root];let focusId=D.root;const originalRoot=D.root;let viewerId=D.root;const neutral={C:'#315b48',V:'#668c79',H:'#98958f'};for(let k of Object.keys(D.colors))D.colors[k]=neutral[k]||'#98958f';let exploreOption=E('option','','Árbol animado');exploreOption.value='explore';sel.append(exploreOption);for(const [k,v] of Object.entries(views)){let o=E('option','',v.label);o.value=k;sel.append(o)}
 $('driveall').href=D.drive;$('ancestryall').href=D.ancestry;
 function setBox(){svg.setAttribute('viewBox',[box.x,box.y,box.w,box.h].join(' '))}
 function viewportRatio(){return Math.max(.1,svg.clientWidth/Math.max(1,svg.clientHeight))}
@@ -228,7 +228,7 @@ function updateViewerUI(){
 function closeViewer(){$('viewerOverlay').hidden=true}
 function selectViewer(id){
  if(!people[id])return;
- viewerId=id;try{localStorage.setItem('villavicencio-tree-public-viewer',JSON.stringify({profile:people[id].profile,name:people[id].name}))}catch{}
+ viewerId=id;
  recomputeDirect();updateViewerUI();closeViewer();closeDrawer();resetSpatial();
 }
 function viewerVital(id,p){
