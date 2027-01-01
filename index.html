@@ -278,21 +278,25 @@ function viewerVital(id,p){
  if((y&&y<=1906)||p.events.some(e=>{let m=String(e.date||'').match(/\b1[4-8]\d{2}\b|\b190[0-6]\b/);return !!m}))return 'historical';
  if(y>=1940)return 'recent';return 'unknown'
 }
+let viewerOrder=null;
+function familyOrder(){
+ if(viewerOrder)return viewerOrder;
+ const root=D.root,rootPerson=people[root],ordered=[],added=new Set();
+ function add(ids){for(const id of ids){if(people[id]&&!added.has(id)){added.add(id);ordered.push(id)}}}
+ add([root]);add(rootPerson.children||[]);add(rootPerson.siblings||[]);
+ const ancestors=familyDepth(root);add([...ancestors.keys()]);
+ // Other blood relatives follow the direct generations, ordered by distance through common ancestors.
+ const graphDistance=new Map([[root,0]]),queue=[root];
+ for(let i=0;i<queue.length;i++){const q=queue[i],p=people[q];for(const v of [...p.parents,...p.children,...p.siblings,...p.partners])if(people[v]&&!graphDistance.has(v)){graphDistance.set(v,graphDistance.get(q)+1);queue.push(v)}}
+ let remaining=Object.keys(people).filter(q=>!added.has(q)).map(q=>{const ancestry=familyDepth(q);let distance=Infinity;for(const [a,d] of ancestors){if(ancestry.has(a))distance=Math.min(distance,d+ancestry.get(a))}return {q,distance,graph:graphDistance.get(q)??Infinity}});
+ remaining.sort((a,b)=>(Number(!Number.isFinite(a.distance))-Number(!Number.isFinite(b.distance)))||(a.distance-b.distance)||(a.graph-b.graph)||people[a.q].name.localeCompare(people[b.q].name,'es'));
+ add(remaining.map(a=>a.q));viewerOrder=ordered;return ordered
+}
 function listViewer(){
  const q=norm($('viewerSearch').value.trim()),output=$('viewerResults');output.replaceChildren();
- let tokens=q.split(/\s+/).filter(Boolean);let candidates=Object.entries(people).filter(([id,p])=>!q||tokens.every(t=>norm(p.name).includes(t))).sort((a,b)=>(!initialViewer&&a[0]===viewerId?-1:!initialViewer&&b[0]===viewerId?1:a[1].name.localeCompare(b[1].name,'es')));
- let groups=[
-  ['Personas vivas','Identificadas como vivas',['living']],
-  ['Nacidas desde 1940','Estado vital no registrado',['recent']],
-  ['Otros perfiles sin estado vital','Sin fecha suficiente o sin registro vital',['unknown']],
-  ['Personas fallecidas e históricas','Defunción registrada o antigüedad histórica',['deceased','historical']]
- ];
- for(const [title,info,codes]of groups){
-  const rows=candidates.filter(([id,p])=>codes.includes(viewerVital(id,p)));
-  if(!rows.length)continue;
-  let h=E('div','viewer-group');h.append(E('strong','',title+' · '+rows.length),E('span','',info));output.append(h);
-  for(const [id,p]of rows){let button=E('button','viewer-result',p.name);button.dataset.vital=viewerVital(id,p);
-   button.append(E('small','',p.years+(!initialViewer&&id===viewerId?' · Tú':'')));button.onclick=()=>selectViewer(id);output.append(button)}
+ const tokens=q.split(/\s+/).filter(Boolean),candidates=familyOrder().filter(id=>!q||tokens.every(t=>norm(people[id].name).includes(t)));
+ for(const id of candidates){const p=people[id];const button=E('button','viewer-result',p.name);button.dataset.vital=viewerVital(id,p);button.dataset.person=id;
+  button.append(E('small','',p.years+(!initialViewer&&id===viewerId?' · Tú':'')));button.onclick=()=>selectViewer(id);output.append(button)
  }
  if(!candidates.length)output.append(E('p','','No hay coincidencias'));
 }
